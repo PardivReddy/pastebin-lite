@@ -6,6 +6,8 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const MAX_DATE_MS = 8_640_000_000_000_000;
+const MAX_CONTENT_BYTES = 256 * 1024; // 256 KB UTF-8 limit
+const MAX_REQUEST_BYTES = MAX_CONTENT_BYTES * 6 + 1024; // Allows worst-case JSON escaping
 
 function parseOptionalPositiveInt(
   value: unknown,
@@ -32,6 +34,14 @@ function parseOptionalPositiveInt(
 
 export async function POST(req: Request) {
   try {
+    const contentLengthHeader = req.headers.get("content-length");
+    if (contentLengthHeader) {
+      const contentLength = Number(contentLengthHeader);
+      if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
+        return jsonResponse({ error: "Request body is too large" }, 413);
+      }
+    }
+
     let rawBody: unknown;
     try {
       rawBody = await req.json();
@@ -53,6 +63,13 @@ export async function POST(req: Request) {
       return jsonResponse(
         { error: "content is required and must be a non-empty string" },
         400
+      );
+    }
+
+    if (Buffer.byteLength(body.content, "utf8") > MAX_CONTENT_BYTES) {
+      return jsonResponse(
+        { error: "content must not exceed 256 KB" },
+        413
       );
     }
 

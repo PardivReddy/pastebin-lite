@@ -340,6 +340,21 @@ async function main() {
     }
   );
 
+  await runCheck("Oversized paste (>256 KB) returns 413 JSON", async () => {
+    const oversized = "a".repeat(256 * 1024 + 1);
+    const res = await fetch(`${baseUrl}/api/pastes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: oversized }),
+    });
+    assert(res.status === 413, `Expected 413, got ${res.status}`);
+    const data = await parseJsonResponse(res, "POST /api/pastes oversized");
+    assert(
+      typeof data.error === "string" && data.error.length > 0,
+      "Expected JSON error message for oversized paste"
+    );
+  });
+
   console.log(`\nSummary: ${passed} passed, ${failed} failed`);
   if (failed > 0) {
     process.exit(1);

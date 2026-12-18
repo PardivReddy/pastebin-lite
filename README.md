@@ -60,7 +60,8 @@ Pastebin-Lite uses **Upstash Redis** over HTTP via `@upstash/redis`.
 - **Route handler for `/p/[id]`:** Implemented as `app/p/[id]/route.ts` instead of a page component so HTTP status codes (`200`, `404`, `500`) and response headers are controlled directly.
 - **XSS safety & CSP:** All user-supplied paste content is HTML-escaped (`&`, `<`, `>`, `"`, `'`) before insertion into `<pre>`, and every `/p/[id]` response sets `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'` plus `X-Content-Type-Options: nosniff`.
 - **No hardcoded domains:** Shareable URLs returned by `POST /api/pastes` derive their origin from `PUBLIC_BASE_URL` (if set), or from `x-forwarded-proto` + `x-forwarded-host`/`host` headers, falling back to `new URL(req.url).origin`.
-- **Strict JSON API responses:** All `/api/*` handlers export `dynamic = "force-dynamic"` and `runtime = "nodejs"` (with `cacheComponents` disabled in `next.config.ts`) and return `Content-Type: application/json` with `Cache-Control: no-store` for every status code (`200`, `201`, `400`, `404`, `405`, `500`), including a catch-all `/api/[...slug]` handler for unknown API paths.
+- **Strict JSON API responses:** All `/api/*` handlers export `dynamic = "force-dynamic"` and `runtime = "nodejs"` (with `cacheComponents` disabled in `next.config.ts`) and return `Content-Type: application/json` with `Cache-Control: no-store` for every status code (`200`, `201`, `400`, `404`, `405`, `413`, `500`), including a catch-all `/api/[...slug]` handler for unknown API paths.
+- **Payload size cap:** `POST /api/pastes` enforces a `256 KB` UTF-8 limit on `content` (plus an early `Content-Length` guard) returning `413` JSON to protect persistence storage from oversized requests.
 - **Stateless server code:** No global mutable server state is used other than the lazily initialized Upstash Redis REST client singleton.
 
 ## API Reference
@@ -68,7 +69,7 @@ Pastebin-Lite uses **Upstash Redis** over HTTP via `@upstash/redis`.
 | Method & Path | Description | Responses |
 | --- | --- | --- |
 | `GET /api/healthz` | Checks Redis connectivity with `PING`. | `200` `{ "ok": true }` or `{ "ok": false }` |
-| `POST /api/pastes` | Creates a paste. Body: `{ "content": string, "ttl_seconds"?: int >= 1, "max_views"?: int >= 1 }`. | `201` `{ "id": string, "url": string }`; `400` JSON error on invalid input |
+| `POST /api/pastes` | Creates a paste. Body: `{ "content": string, "ttl_seconds"?: int >= 1, "max_views"?: int >= 1 }`. | `201` `{ "id": string, "url": string }`; `400` JSON error on invalid input; `413` JSON if `content` exceeds 256 KB |
 | `GET /api/pastes/:id` | Fetches a paste and consumes one view. | `200` `{ "content": string, "remaining_views": number \| null, "expires_at": string \| null }`; `404` `{ "error": "Paste not found or unavailable" }` |
 | `GET /p/:id` | Renders the paste safely as HTML and consumes one view. | `200` `text/html; charset=utf-8`; `404` HTML unavailable page |
 
